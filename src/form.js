@@ -20,6 +20,9 @@ export const UNLINKED = '📄 Not for any request above';
 /** HTML link to the FormSG report-sick form. */
 export const FORM = `(<a href="${FORMSG.url}">${FORMSG.name}</a>)`;
 export const EG = '6ad8500b1d0ae72f026cfa75'; // example FormSG Response ID
+/** MC summary line holding the FormSG Response ID, and its value until the soldier sends one. */
+export const FORMSG_LINE = 'FormSG Response ID: ';
+export const PENDING = '⏳ Pending';
 
 /** Step -> [question text, inline keyboard?, send options?], or a function of the form state returning that. */
 const QUESTIONS = {
@@ -42,7 +45,8 @@ const QUESTIONS = {
   pledge: [`${PLEDGE}.`, [[btn('✅ I acknowledge', 'pledge:yes')]]],
   link: (s) => ['Which request is this MC / Status for?',
     [...s.grants.map(([id, g]) => [btn(g.label, `link:${id}`)]), [btn(UNLINKED, 'link:none')]]],
-  formsg: [`Complete the ${FORM}, and send the FormSG's Response ID e.g. ${EG}`, undefined, HTML],
+  // asked after the MC is submitted, so soldiers who leave for FormSG have already sent their MC
+  formsg: [`Last step: complete the ${FORM}, then send the FormSG's Response ID here e.g. ${EG}`, undefined, HTML],
   reason: ['What new status are you given / What is your reason for MC?'],
   start: () => ['Start Date of MC / Status? (DDMMYY)', [[btn(`Today (${today()})`, 'today')]]],
   end: ['End Date of MC / Status? (DDMMYY)'],
@@ -54,7 +58,7 @@ const QUESTIONS = {
 export const FLOWS = {
   sick: ['condition', 'onset', 'body', 'clinic', 'time', 'ack', 'review'],
   appt: ['purpose', 'when', 'venue', 'shot', 'pledge', 'review'],
-  mc: ['formsg', 'link', 'reason', 'start', 'end', 'file', 'review'],
+  mc: ['link', 'reason', 'start', 'end', 'file', 'review'],
 };
 /** Steps answered by tapping a button instead of typing. */
 export const BUTTON_STEPS = new Set(['profile', 'rank', 'type', 'body', 'ack', 'pledge', 'link', 'review']);
@@ -81,7 +85,7 @@ export function details(s) {
   return {
     sick: ['🤒 REQUEST TO REPORT SICK', who(s), `Medical Condition: ${s.condition}`, s.onset && `Symptoms since: ${s.onset}`, s.body && `Laterality: ${s.body}`, `Clinic: ${s.clinic}`, `Time: ${s.time}`, `✅ ${ACK}`],
     appt: ['🏥 REQUEST TO ATTEND MEDICAL APPOINTMENT', who(s), `Reason: ${s.purpose}`, `Time: ${s.when}`, `Clinic: ${s.venue}`, `✅ ${PLEDGE}`],
-    mc: ['📄 MC / STATUS', who(s), s.grant && `For: ${s.grant.label}`, s.formsg && `FormSG Response ID: ${s.formsg}`,`Reason / Status: ${s.reason}`, `From ${s.start} to ${s.end}`],
+    mc: ['📄 MC / STATUS', who(s), s.grant && `For: ${s.grant.label}`, `${FORMSG_LINE}${s.formsg || PENDING}`, `Reason / Status: ${s.reason}`, `From ${s.start} to ${s.end}`],
   }[s.type].filter(Boolean);
 }
 

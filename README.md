@@ -80,12 +80,13 @@ The bot asks *"How may I help you?"* Tap one option:
 
 | Step | What to give |
 |---|---|
-| FormSG Response ID | Complete the [40 SAR Report Sick Form](https://go.gov.sg/medicalforms-40sar). Then paste the Response ID it gives you (24 characters, for example `6ad8500b1d0ae72f026cfa75`). |
 | Which request | Asked only if you have an approved request waiting for an MC. Tap it, or tap **📄 Not for any request above**. |
 | Reason / status | The status or MC reason the doctor gave |
 | Start date | Tap **Today**, or type `DDMMYY` |
 | End date | As `DDMMYY` |
 | Document | One photo or PDF of your MC / memo |
+
+After you tap **✅ Submit** (step 4), your MC is already with your commanders. The bot then asks for one last thing: complete the [40 SAR Report Sick Form](https://go.gov.sg/medicalforms-40sar), and paste the Response ID it gives you (24 characters, for example `6ad8500b1d0ae72f026cfa75`). Until you send it, admins see **FormSG Response ID: ⏳ Pending**.
 
 ### 4. Review and submit
 
@@ -144,7 +145,7 @@ Send `/start`. An unfinished request expires after 1 hour.
 Each approval accepts one MC. The button expires 7 days after a report-sick approval, or 7 days after your appointment. Send `/start` and choose **Send MC / Status from the Doctor / MO** instead.
 
 **My FormSG Response ID is not accepted.**
-Copy the full 24-character ID from the FormSG confirmation page. If it is rejected a second time, the bot skips that question so you can continue.
+Copy the full 24-character ID from the FormSG confirmation page and send it again. Your MC was already sent, so nothing is lost while you retry.
 
 **Can I use the bot in a group chat?**
 No. Use a private chat with the bot.
