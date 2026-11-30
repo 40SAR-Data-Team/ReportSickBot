@@ -1,3 +1,12 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="ReportSickBot" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/40SAR-Data-Team/ReportSickBot/actions/workflows/test.yml"><img src="https://github.com/40SAR-Data-Team/ReportSickBot/actions/workflows/test.yml/badge.svg" alt="CI"></a>
+  <a href="https://codecov.io/gh/40SAR-Data-Team/ReportSickBot"><img src="https://codecov.io/gh/40SAR-Data-Team/ReportSickBot/graph/badge.svg" alt="Coverage"></a>
+</p>
+
 # Report Sick Bot — User Guide
 
 A Telegram bot for 40 SAR soldiers. Use it to ask permission to report sick, to ask permission to attend a medical appointment, or to send your MC / status to your commanders.
