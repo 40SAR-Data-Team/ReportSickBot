@@ -13,4 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - run: bun test
+      - name: Test with coverage (80% total gate)
+        run: |
+          set -o pipefail
+          bun test --coverage 2>&1 | tee coverage.txt
+          # bun's coverageThreshold is per file; this gates the "All files" total (funcs, lines).
+          awk -F'|' '/All files/ { f=1; if ($2+0 < 80 || $3+0 < 80) { print "::error::Total coverage below 80% (funcs" $2 "lines" $3 ")"; exit 1 } } END { if (!f) { print "::error::No coverage summary found"; exit 1 } }' coverage.txt
