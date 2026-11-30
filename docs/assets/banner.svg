@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="ReportSickBot: Ask to report sick, straight from Telegram">
+  <rect width="1280" height="320" fill="#eefaf8"/>
+  <rect width="1280" height="14" fill="#0f766e" fill-opacity=".18"/>
+  <path d="M0 292H960l14-12 12 26 16-70 16 84 14-34 12 6H1280" fill="none" stroke="#0f766e" stroke-opacity=".4" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <g transform="translate(80 64)">
+    <rect width="192" height="192" rx="42" fill="#0f766e"/>
+    <rect x="30" y="38" width="132" height="102" rx="24" fill="#ffffff"/>
+    <path d="M56 132L46 168L92 138Z" fill="#ffffff"/>
+    <rect x="82" y="60" width="28" height="58" rx="6" fill="#e5484d"/>
+    <rect x="67" y="75" width="58" height="28" rx="6" fill="#e5484d"/>
+  </g>
+  <text x="320" y="166" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="68" font-weight="800" fill="#0b3b37">ReportSickBot</text>
+  <text x="322" y="220" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" fill="#4b6a66">Ask to report sick, straight from Telegram</text>
+</svg>

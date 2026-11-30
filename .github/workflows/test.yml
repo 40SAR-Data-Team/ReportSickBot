@@ -16,6 +16,11 @@ jobs:
       - name: Test with coverage (80% total gate)
         run: |
           set -o pipefail
-          bun test --coverage 2>&1 | tee coverage.txt
+          bun test --coverage --coverage-reporter=text --coverage-reporter=lcov 2>&1 | tee coverage.txt
           # bun's coverageThreshold is per file; this gates the "All files" total (funcs, lines).
           awk -F'|' '/All files/ { f=1; if ($2+0 < 80 || $3+0 < 80) { print "::error::Total coverage below 80% (funcs" $2 "lines" $3 ")"; exit 1 } } END { if (!f) { print "::error::No coverage summary found"; exit 1 } }' coverage.txt
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
