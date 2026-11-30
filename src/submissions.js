@@ -1,6 +1,6 @@
-import { TZ, WEEK, btn, replyTo, who } from './consts.js';
+import { TZ, WEEK, btn, replyTo, settle, who } from './consts.js';
 import { parseDateTime, today } from './dates.js';
-import { details } from './form.js';
+import { FORMSG_LINE, PENDING, details } from './form.js';
 import { hash, hput, pairs, redis } from './store.js';
 import { FOR_ADMIN, admins, edit, send, tg, toAdmin } from './telegram.js';
 
@@ -137,6 +137,33 @@ export function broadcast({ sub, f }, notify, markup, after) {
       send(sub.user, notify, { reply_to_message_id: sub.summary, reply_markup: markup }).then(after),
     ] : []),
   ];
+}
+
+/**
+ * Puts the FormSG Response ID, sent after the MC was submitted, into the stored submission,
+ * every admin copy and the soldier's summary. Keeps any outcome and open buttons as they are.
+ *
+ * @param {string} id Submission id.
+ * @param {string} formsg Valid Response ID.
+ * @return {Promise<boolean>} False if the submission has expired.
+ */
+export async function attachFormsg(id, formsg) {
+  const f = await hash(`sub:${id}`);
+  if (!f.data) return false;
+  const sub = JSON.parse(f.data);
+  f.decided &&= JSON.parse(f.decided);
+  sub.text = sub.text.replace(`${FORMSG_LINE}${PENDING}`, `${FORMSG_LINE}${formsg}`);
+  await hput(`sub:${id}`, 'data', sub, WEEK);
+  // ponytail: an admin tap at the same moment may edit with the old text; stored data is right, the next tap fixes it
+  const open = buttons(sub, f);
+  const reply_markup = open.length ? { inline_keyboard: [open] } : undefined;
+  const admin = outcome(f).join('\n');
+  const soldier = outcome(f, true).join('\n') || 'Submitted ✅';
+  await settle([
+    ...sub.msgs.map(([chat_id, message_id]) => edit(chat_id, message_id, `${FOR_ADMIN} ${sub.text}${admin && `\n\n${admin}`}`, { reply_markup })),
+    edit(sub.user, sub.summary, `${sub.text}\n\n${soldier}`),
+  ]);
+  return true;
 }
 
 /**

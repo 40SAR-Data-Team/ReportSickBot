@@ -98,7 +98,7 @@ export const MC_TO = day(-1);
 export const SICK_FLOW = [text('/start'), tap('rank:PTE'), text('Tan Ah Kow'), tap('type:sick'),
   text('Fever and sore throat'), text(YESTERDAY), tap('body:Left'), text('Kranji Medical Centre'), text('0830'), tap('ack:yes'), tap('review:yes')];
 /** MC after an earlier request: its saved profile is reused. With an open grant, a link tap goes after the first 3. Add the file, then `SUBMIT`. */
-export const MC_FLOW = [text('/start'), tap('profile:yes'), tap('type:mc'), text('6ad8500b1d0ae72f026cfa75'),
+export const MC_FLOW = [text('/start'), tap('profile:yes'), tap('type:mc'),
   text('Sprained ankle, light duty'), text(typed(MC_FROM)), text(typed(MC_TO))];
 /** Tomorrow in Singapore as shown (DD/MM/YYYY), a valid appointment date whenever the suite runs. */
 export const APPT_DAY = day(1);
