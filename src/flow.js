@@ -3,7 +3,7 @@ import { ADMIN_ACTIONS, WEEK, replyTo } from './consts.js';
 import { expand, today } from './dates.js';
 import { BUTTON_STEPS, FLOWS, TYPES, UNLINKED, ask, blank, question } from './form.js';
 import { hput, json, put, redis } from './store.js';
-import { grants, linkTo, log, submit } from './submissions.js';
+import { attachFormsg, grants, linkTo, log, submit } from './submissions.js';
 import { adminName, edit, send, tg } from './telegram.js';
 import { invalid } from './validate.js';
 
@@ -41,14 +41,14 @@ export async function handle(update) {
     return send(chat, 'This request already has an MC / Status, or it has expired.');
   }
   const fresh = !s;
-  if (mcfor) s = { step: 'formsg', type: 'mc', ...linkTo(mcfor) };
+  if (mcfor) s = { step: 'reason', type: 'mc', ...linkTo(mcfor) };
   else if (!s) s = await blank(chat);
   // Every message in the form (both sides) is tracked, then deleted on submit.
   s.ids ??= [];
   if (update.message) s.ids.push(update.message.message_id);
-  const save = () => put(key, s, 3600);
+  const save = () => put(key, s, s.after ? WEEK : 3600); // a post-submit FormSG prompt waits as long as its MC
   const reply = async (step, prefix) => { s.ids.push((await ask(chat, step, prefix, s)).message_id); return save(); };
-  if (mcfor) return reply('formsg', `For: ${s.grant.label}`);
+  if (mcfor) return reply('reason', `For: ${s.grant.label}`);
   if (fresh) return cb ? undefined : reply(s.step); // tap on a submitted / expired form: ignore
   if (cb?.data === 'today' && s.step === 'start') text = today();
 
@@ -77,9 +77,9 @@ export async function handle(update) {
   } else {
     if (['onset', 'when', 'start', 'end'].includes(s.step)) text = expand(text);
     const err = invalid(s.step, text, s);
-    // ponytail: a 2nd bad Response ID skips the question instead of blocking the MC
-    if (err && (s.step !== 'formsg' || (s.strikes = (s.strikes ?? 0) + 1) < 2)) return reply(s.step, err);
-    value = err ? '' : s.step === 'time' ? `${today()} ${text}` : text;
+    if (err) return reply(s.step, err);
+    if (s.step === 'formsg') return attach(chat, key, s, text); // only asked after an MC is submitted
+    value = s.step === 'time' ? `${today()} ${text}` : text;
   }
 
   s[s.step] = value;
@@ -136,10 +136,28 @@ async function complete(chat, key, s, sub) {
     if (row) await redis('HSET', `day:${s.grant.day}`, s.link, JSON.stringify({ ...JSON.parse(row), mc: true }));
   }
   await redis('DEL', key, `submit:${chat}`); // commit: no retry after this
+  await clear(chat, s.ids);
+  if (s.type !== 'mc') return;
+  // The MC is already with the admins, so a soldier who leaves for FormSG has lost nothing.
+  const next = { step: 'formsg', after: sub.id, summary: sub.summary, ids: [] };
+  next.ids.push((await ask(chat, 'formsg', undefined, next)).message_id);
+  await put(key, next, WEEK);
+}
+
+/** Adds the post-submit FormSG Response ID `id` to the MC, then ends the form. */
+async function attach(chat, key, s, id) {
+  const ok = await attachFormsg(s.after, id);
+  await redis('DEL', key);
+  await clear(chat, s.ids);
+  return send(chat, ok ? '✅ FormSG Response ID received. Thank you.'
+    : `Your MC / Status has expired, so the ID was not added. Please send it to your commander: ${id}`, { reply_parameters: replyTo(s.summary) });
+}
+
+/** Deletes a form's messages. Telegram can't delete messages older than 48h; those just stay. */
+async function clear(chat, ids) {
   try {
-    // Telegram can't delete messages older than 48h; those just stay.
-    for (let i = 0; i < s.ids.length; i += 100) {
-      await tg('deleteMessages', { chat_id: chat, message_ids: s.ids.slice(i, i + 100) });
+    for (let i = 0; i < ids.length; i += 100) {
+      await tg('deleteMessages', { chat_id: chat, message_ids: ids.slice(i, i + 100) });
     }
   } catch (e) {
     console.error('cleanup:', e);

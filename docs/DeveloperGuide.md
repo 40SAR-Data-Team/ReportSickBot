@@ -120,7 +120,7 @@ sequenceDiagram
 1. **Form.** The soldier answers the steps for their request type, listed in `FLOWS` in `src/form.js`. Progress is saved in `form:<chat>`.
    - `sick`: condition, onset, body, clinic, time, ack, review
    - `appt`: purpose, when, venue, shot, pledge, review
-   - `mc`: formsg, link, reason, start, end, file, review
+   - `mc`: link, reason, start, end, file, review. After submit, `form:<chat>` becomes `{ step: 'formsg', after: <subId> }` (7-day TTL) and asks for the FormSG Response ID; `attachFormsg` (`src/submissions.js`) then swaps `FormSG Response ID: ⏳ Pending` for the ID in the stored submission, every admin copy and the soldier summary.
 2. **Submit.** A `sub:<id>` record is saved first. Then a `[For Admin]` message goes to every admin.
 3. **Decide.** An admin taps a button, and the first tap wins (an atomic Lua script in Redis).
    - `sick` / `appt`: **Approve** or **Reject**, then **Added to BatSys?**
@@ -134,7 +134,7 @@ sequenceDiagram
 
 | Key | Holds | Expires |
 |---|---|---|
-| `form:<chat>` | The form in progress | 1 hour |
+| `form:<chat>` | The form in progress, or an MC's pending FormSG prompt | 1 hour; 7 days for the FormSG prompt |
 | `profile:<chat>` | The saved rank and name | Never |
 | `sub:<id>` | A submission and its outcome | 7 days |
 | `day:<DD/MM/YYYY>` | That day's submissions, for `/overview` | 8 days |

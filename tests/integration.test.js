@@ -30,11 +30,18 @@ const edits = (from = 0) => b.calls.slice(from).filter((c) => c.method === 'edit
 const approveSick = async (admin = ADMINS[0]) => { await sendAll(SICK_FLOW); await send(adminTap(admin, keys(admin)[0].callback_data)); };
 /** MC_FLOW (first `n` steps) linked to the first open request offered. */
 const linkedMc = async (n = MC_FLOW.length) => {
-  await sendAll(MC_FLOW.slice(0, 4));
+  await sendAll(MC_FLOW.slice(0, 3));
   await send(tap(lastToUser().reply_markup.inline_keyboard[0][0].callback_data));
-  await sendAll(MC_FLOW.slice(4, n));
+  await sendAll(MC_FLOW.slice(3, n));
 };
 const lastToUser = () => b.calls.findLast((c) => c.chat_id === USER.id && c.method === 'sendMessage' && !c.text.startsWith('Reminder:')); // the reminder follows the approval's button message
+/** The soldier's latest "Submitted ✅" summary message. */
+const lastSummary = () => b.calls.findLast((c) => c.chat_id === USER.id && c.method === 'sendMessage' && c.text.endsWith('Submitted ✅'));
+const EG = '6ad8500b1d0ae72f026cfa75';
+/** MC_FLOW for a soldier with no saved profile. */
+const FRESH_MC = [text('/start'), tap('rank:PTE'), text('Tan Ah Kow'), ...MC_FLOW.slice(2)];
+/** The FormSG prompt sent after an MC is submitted. */
+const FORM_Q = `Last step: complete the (<a href="https://go.gov.sg/medicalforms-40sar">40 SAR Report Sick Form</a>), then send the FormSG's Response ID here e.g. ${EG}`;
 const summaryId = (needle) => b.calls.findLast((c) => c.chat_id === USER.id && c.text?.includes(needle) && c.text.endsWith('Submitted ✅')).result.message_id;
 
 test('sick flow sends the request to every admin', async () => {
@@ -172,7 +179,7 @@ test('MC threads under the approved request, then acknowledge, then BatSys tick'
     expect(mc.reply_parameters).toEqual({ message_id: sick.result.message_id, allow_sending_without_reply: true });
     expect(mc.reply_markup.inline_keyboard[0].map((k) => k.text)).toEqual(['👍 Acknowledge']);
   }
-  const mcSummary = lastToUser();
+  const mcSummary = lastSummary();
   expect(mcSummary.reply_parameters.message_id).toBe(summaryId('REPORT SICK'));
   expect(b.store.get('grant:111').size).toBe(0); // consumed
   const [seen] = keys(ADMINS[0]);
@@ -205,23 +212,72 @@ test('MC threads under the approved request, then acknowledge, then BatSys tick'
 
 test('MC without any prior request goes straight to the questions, unlinked', async () => {
   await sendAll([text('/start'), tap('rank:CPL'), text('Lim Bee Hoon'), tap('type:mc')]);
-  expect(b.toUser().at(-1)).toContain(`Complete the (<a href="https://go.gov.sg/medicalforms-40sar">40 SAR Report Sick Form</a>), and send the FormSG's Response ID e.g. 6ad8500b1d0ae72f026cfa75`);
-  expect(lastToUser().parse_mode).toBe('HTML');
+  expect(b.toUser().at(-1)).toBe('What new status are you given / What is your reason for MC?');
   await sendAll([...MC_FLOW.slice(3), photo(), SUBMIT]);
   const [mc] = posts(ADMINS[0]);
-  expect(mc.text).toContain('📄 MC / STATUS\nCPL Lim Bee Hoon\nFormSG Response ID: 6ad8500b1d0ae72f026cfa75\nReason / Status: Sprained ankle');
+  expect(mc.text).toContain('📄 MC / STATUS\nCPL Lim Bee Hoon\nFormSG Response ID: ⏳ Pending\nReason / Status: Sprained ankle');
   expect(mc.text).not.toContain('For:');
   expect(mc.reply_parameters).toBeUndefined();
   expect(b.store.has('grant:111')).toBe(false);
 });
 
-test('a second bad Response ID skips the question; the summary has no ID line', async () => {
-  await sendAll([text('/start'), tap('rank:CPL'), text('Lim Bee Hoon'), tap('type:mc'), text('nope')]);
-  expect(b.toUser().at(-1)).toContain('Invalid Response ID');
-  await send(text('still nope'));
-  expect(b.toUser().at(-1)).toBe('What new status are you given / What is your reason for MC?');
-  await sendAll([...MC_FLOW.slice(4), photo(), SUBMIT]);
-  expect(posts(ADMINS[0]).at(-1).text).not.toContain('FormSG');
+test('after an MC is submitted, the FormSG Response ID is asked and added to every copy', async () => {
+  await sendAll([...FRESH_MC, photo(), SUBMIT]);
+  for (const admin of ADMINS) expect(posts(admin)[0].text).toContain('FormSG Response ID: ⏳ Pending');
+  const summary = lastSummary();
+  expect(summary.text).toContain('FormSG Response ID: ⏳ Pending');
+  expect(lastToUser()).toMatchObject({ text: FORM_Q, parse_mode: 'HTML' });
+  expect(JSON.parse(b.store.get('form:111'))).toMatchObject({ step: 'formsg', after: expect.any(String) });
+  const before = b.calls.length;
+  await send(text('6AD8500B1D0AE72F026CFA75'));
+  expect(edits(before)).toHaveLength(2);
+  for (const e of edits(before)) {
+    expect(e.text).toStartWith('[For Admin] 📄 MC / STATUS\nPTE Tan Ah Kow\nFormSG Response ID: 6AD8500B1D0AE72F026CFA75\nReason / Status:');
+    expect(e.reply_markup.inline_keyboard[0].map((k) => k.text)).toEqual(['👍 Acknowledge']);
+  }
+  expect(b.userEdit()).toContain('FormSG Response ID: 6AD8500B1D0AE72F026CFA75');
+  expect(b.userEdit()).toEndWith('\n\nSubmitted ✅');
+  expect(lastToUser()).toMatchObject({ text: '✅ FormSG Response ID received. Thank you.', reply_parameters: { message_id: summary.result.message_id } });
+  expect(b.store.has('form:111')).toBe(false);
+  expect(b.calls.findLast((c) => c.method === 'deleteMessages').message_ids).toHaveLength(2); // prompt + ID
+  await send(adminTap(ADMINS[0], keys(ADMINS[0])[0].callback_data)); // later taps keep the ID
+  expect(edits(before).at(-1).text).toContain('FormSG Response ID: 6AD8500B1D0AE72F026CFA75');
+});
+
+test('a bad Response ID after submit is asked again; nothing is skipped', async () => {
+  await sendAll([...FRESH_MC, photo(), SUBMIT, text('nope'), text('still nope')]);
+  expect(b.toUser().at(-1)).toBe(`Invalid Response ID, e.g. ${EG}\n\n${FORM_Q}`);
+  expect(JSON.parse(b.store.get('form:111')).step).toBe('formsg');
+});
+
+test('the ID keeps an earlier acknowledgement and the BatSys button', async () => {
+  await sendAll([...FRESH_MC, photo(), SUBMIT]);
+  await send(adminTap(ADMINS[1], keys(ADMINS[1])[0].callback_data));
+  const before = b.calls.length;
+  await send(text(EG));
+  expect(edits(before)).toHaveLength(2);
+  for (const e of edits(before)) {
+    expect(e.text).toContain(`FormSG Response ID: ${EG}`);
+    expect(e.text).toEndWith('\n\n👍 Acknowledged by Admin B');
+    expect(e.reply_markup.inline_keyboard[0].map((k) => k.text)).toEqual(['Added to BatSys?']);
+  }
+  expect(b.userEdit()).toEndWith('\n\n👍 Acknowledged by Admin B');
+});
+
+test('/start while the ID is pending drops the prompt; the copies stay Pending', async () => {
+  await sendAll([...FRESH_MC, photo(), SUBMIT]);
+  const before = b.calls.length;
+  await send(text('/start'));
+  expect(lastToUser().text).toBe('Continue as PTE Tan Ah Kow?');
+  expect(edits(before)).toHaveLength(0);
+});
+
+test('an ID sent after the MC has expired is not lost silently', async () => {
+  await sendAll([...FRESH_MC, photo(), SUBMIT]);
+  b.store.delete(`sub:${keys(ADMINS[0])[0].callback_data.split(':')[1]}`);
+  await send(text(EG));
+  expect(lastToUser().text).toBe(`Your MC / Status has expired, so the ID was not added. Please send it to your commander: ${EG}`);
+  expect(b.store.has('form:111')).toBe(false);
 });
 
 test('approving a sick request reminds about the 40 SAR form; an appointment does not', async () => {
@@ -236,12 +292,12 @@ test('approving a sick request reminds about the 40 SAR form; an appointment doe
 
 test('an open request can be skipped: "Not for any request above" sends an unlinked MC', async () => {
   await approveSick();
-  await sendAll(MC_FLOW.slice(0, 4));
+  await sendAll(MC_FLOW.slice(0, 3));
   const opts = lastToUser().reply_markup.inline_keyboard.map(([k]) => k);
   expect(opts.map((k) => k.text)).toEqual([expect.stringMatching(/^🤒 .* sick request$/), '📄 Not for any request above']);
-  await sendAll([tap('link:none'), ...MC_FLOW.slice(4), photo(), SUBMIT]);
+  await sendAll([tap('link:none'), ...MC_FLOW.slice(3), photo(), SUBMIT]);
   const mc = posts(ADMINS[0]).at(-1);
-  expect(mc.text).toContain('📄 MC / STATUS\nPTE Tan Ah Kow\nFormSG Response ID: 6ad8500b1d0ae72f026cfa75\nReason / Status:');
+  expect(mc.text).toContain('📄 MC / STATUS\nPTE Tan Ah Kow\nFormSG Response ID: ⏳ Pending\nReason / Status:');
   expect(mc.reply_parameters).toBeUndefined();
   expect(b.store.get('grant:111').size).toBe(1); // still open
 });
@@ -250,25 +306,23 @@ test('two open requests: soldier picks which one the MC is for', async () => {
   await approveSick();
   await sendAll([text('/start'), tap('profile:yes'), ...APPT_FLOW.slice(3)]);
   await send(adminTap(ADMINS[1], keys(ADMINS[1])[0].callback_data));
-  await sendAll(MC_FLOW.slice(0, 4));
+  await sendAll(MC_FLOW.slice(0, 3));
   const q = lastToUser();
   expect(q.text).toBe('Which request is this MC / Status for?');
   const opts = q.reply_markup.inline_keyboard.map(([k]) => k);
   expect(opts.map((k) => k.text)).toEqual([expect.stringMatching(/^🤒 .* sick request$/), expect.stringContaining(`medical appointment ${APPT_DAY} 1400`), '📄 Not for any request above']);
-  await sendAll([tap(opts[1].callback_data), ...MC_FLOW.slice(4), photo(), SUBMIT]);
+  await sendAll([tap(opts[1].callback_data), ...MC_FLOW.slice(3), photo(), SUBMIT]);
   const [, appt, mc] = posts(ADMINS[1]);
   expect(mc.text).toContain(`For: ${opts[1].text}`);
   expect(mc.reply_parameters.message_id).toBe(appt.result.message_id);
   expect([...b.store.get('grant:111').keys()]).toEqual([opts[0].callback_data.slice(5)]);
 });
 
-test('"Send MC / Status" under the approval starts a linked MC with only 5 questions', async () => {
+test('"Send MC / Status" under the approval starts a linked MC with only 4 questions', async () => {
   await approveSick();
   const mcfor = lastToUser().reply_markup.inline_keyboard[0][0].callback_data;
   await send(tap(mcfor));
-  expect(b.toUser().at(-1)).toMatch(/^For: 🤒 .* sick request\n\nComplete the/);
-  await send(text('6ad8500b1d0ae72f026cfa75'));
-  expect(b.toUser().at(-1)).toBe('What new status are you given / What is your reason for MC?');
+  expect(b.toUser().at(-1)).toMatch(/^For: 🤒 .* sick request\n\nWhat new status are you given \/ What is your reason for MC\?$/);
   await sendAll([text('Light duty'), tap('today')]);
   expect(JSON.parse(b.store.get('form:111')).start).toBe(day());
   await sendAll([text(TOMORROW), photo(), SUBMIT]);
@@ -527,7 +581,7 @@ test('"Send MC / Status" mid-form replaces that form; an unknown id is refused',
   const mcfor = lastToUser().reply_markup.inline_keyboard[0][0].callback_data;
   await sendAll([text('/start'), tap('profile:yes'), tap('type:sick')]);
   await send(tap(mcfor));
-  expect(JSON.parse(b.store.get('form:111'))).toMatchObject({ step: 'formsg', type: 'mc' });
+  expect(JSON.parse(b.store.get('form:111'))).toMatchObject({ step: 'reason', type: 'mc' });
   await send(tap('mcfor:bogus'));
   expect(b.toUser().at(-1)).toBe('This request already has an MC / Status, or it has expired.');
 });
@@ -729,7 +783,7 @@ test('an approved request is no longer offered for an MC after its week', async 
   await approveSick();
   setSystemTime(new Date(Date.now() + 8 * 864e5));
   try {
-    await sendAll(MC_FLOW.slice(0, 4));
+    await sendAll(MC_FLOW.slice(0, 3));
     expect(b.toUser().at(-1)).toBe('What new status are you given / What is your reason for MC?');
   } finally {
     setSystemTime();
